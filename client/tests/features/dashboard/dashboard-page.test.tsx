@@ -32,6 +32,10 @@ describe("seller dashboard", () => {
     expect(within(summary).getByText("Unpublished").nextElementSibling).toHaveTextContent("1");
     expect(await screen.findByRole("link", { name: "Open Store published workspace" })).toHaveAttribute("href", "/stores/published");
     expect(screen.getByRole("link", { name: "Create a Store" })).toHaveAttribute("href", "/stores/new");
+    expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Privacy Policy" }))
+      .toHaveAttribute("href", "/privacy");
+    expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Terms of Service" }))
+      .toHaveAttribute("href", "/terms");
   });
 
   it("offers Store creation when the seller has no Stores", async () => {

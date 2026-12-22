@@ -14,6 +14,11 @@ WORKDIR /app
 
 FROM pnpm-base AS client-build
 
+ARG VITE_POSTHOG_KEY=""
+ARG VITE_POSTHOG_HOST="https://us.i.posthog.com"
+ENV VITE_POSTHOG_KEY=${VITE_POSTHOG_KEY}
+ENV VITE_POSTHOG_HOST=${VITE_POSTHOG_HOST}
+
 COPY client/package.json client/pnpm-lock.yaml client/pnpm-workspace.yaml ./client/
 RUN pnpm --dir client install --frozen-lockfile
 
@@ -76,7 +81,7 @@ USER node
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/api/health/ready').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+    CMD node -e "fetch('http://127.0.0.1:3000/api/health/ready').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 # Direct Node execution ensures Docker forwards SIGTERM to the graceful server.
 CMD ["node", "dist/server/src/server.js"]
@@ -87,4 +92,4 @@ COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=client-build /app/client/dist /srv
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1

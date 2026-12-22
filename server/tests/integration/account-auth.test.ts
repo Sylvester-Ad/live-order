@@ -8,6 +8,7 @@ import { hashAccessCode } from "../../src/shared/utils/credentials.js";
 import { hashSessionToken } from "../../src/shared/utils/sessions.js";
 import { clearTestAuthEmails, getTestAuthEmails } from "../../src/modules/creators/email-delivery.js";
 import { resetAuthRateLimitsForTests } from "../../src/modules/creators/auth-rate-limit.js";
+import { serverAnalytics } from "../../src/modules/analytics/posthog.js";
 import { resetTestDatabase } from "../helpers/test-database.js";
 
 const password = "SellerPassword123";
@@ -25,9 +26,13 @@ describe("seller account authentication", () => {
     clearTestAuthEmails();
     resetAuthRateLimitsForTests();
   });
-  afterEach(async () => resetTestDatabase());
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await resetTestDatabase();
+  });
 
   it("registers a normalized, unverified account and activates it only after a single-use email verification", async () => {
+    const capture = vi.spyOn(serverAnalytics, "captureSellerEvent");
     const response = await request(app).post("/api/v1/creator/register").send({ name: "New seller", email: "  SHOP@EXAMPLE.COM ", password });
     expect(response.status).toBe(202);
     expect(response.body.data.message).toMatch(/If the details can be used/);
@@ -41,6 +46,11 @@ describe("seller account authentication", () => {
 
     const beforeVerification = await request(app).post("/api/v1/creator/password/login").send({ email: "shop@example.com", password });
     expect(beforeVerification.status).toBe(401);
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      "seller_registered",
+      creator!.id,
+      {},
+    );
     const verified = await request(app).post("/api/v1/creator/verify-email").send({ token: verificationToken() });
     expect(verified.status).toBe(200);
     expect(verified.headers["set-cookie"][0]).toMatch(/HttpOnly/i);
@@ -49,8 +59,17 @@ describe("seller account authentication", () => {
     expect(updated.emailVerifiedAt).toBeInstanceOf(Date);
     expect(updated.passwordHash).not.toBe(password);
     expect(await prisma.creatorAuthToken.count()).toBe(0);
+    await request(app)
+      .post("/api/v1/creator/password/login")
+      .send({ email: "shop@example.com", password })
+      .expect(200);
     const replay = await request(app).post("/api/v1/creator/verify-email").send({ token: verificationToken() });
     expect(replay.status).toBe(400);
+    expect(capture.mock.calls).toEqual([
+      ["seller_registered", creator!.id, {}],
+      ["seller_logged_in", creator!.id, {}],
+      ["seller_logged_in", creator!.id, {}],
+    ]);
   });
 
   it("claims the existing Creator identity and leaves its access code usable until verification", async () => {

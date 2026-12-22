@@ -10,6 +10,7 @@ import {
   identifyImageFormat,
   productImageValidation,
 } from "./product-images.service.js";
+import { serverAnalytics } from "../analytics/posthog.js";
 import {
   reserveProductImageSlot,
   type ReserveProductImageSlotInput,
@@ -124,7 +125,7 @@ async function finalizeProductImageUpload(
       }
       if (existing.productImage.state !== "ACTIVE") throw deletedUploadError();
 
-      return imageResult(existing.productImage);
+      return { image: imageResult(existing.productImage), created: false };
     }
 
     const product = await tx.product.findFirst({
@@ -170,7 +171,7 @@ async function finalizeProductImageUpload(
       },
     });
 
-    return imageResult(image);
+    return { image: imageResult(image), created: true };
   });
 }
 
@@ -254,8 +255,11 @@ export async function uploadProductImage(
   }
 
   let uploadedImage: ReturnType<typeof imageResult>;
+  let newlyPersisted = false;
   try {
-    uploadedImage = await finalizeProductImageUpload(reservation.request, stored);
+    const finalized = await finalizeProductImageUpload(reservation.request, stored);
+    uploadedImage = finalized.image;
+    newlyPersisted = finalized.created;
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(
@@ -263,6 +267,13 @@ export async function uploadProductImage(
       "IMAGE_FINALIZATION_PENDING",
       "The image was uploaded and can be safely finalized by retrying with the same key and file",
     );
+  }
+
+  if (newlyPersisted) {
+    serverAnalytics.captureSellerEvent("product_image_uploaded", creatorId, {
+      store_id: storeId,
+      product_id: productId,
+    });
   }
 
   return {

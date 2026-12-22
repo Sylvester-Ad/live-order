@@ -30,22 +30,22 @@ Keep `infrastructure/.env` for non-secret CDK configuration only. It is ignored 
 
 ## Configuration
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `CDK_DEFAULT_ACCOUNT` | AWS CLI account | Explicit target AWS account. |
-| `CDK_DEFAULT_REGION` | AWS CLI region | Explicit target AWS region. |
-| `LIVEORDER_BUDGET_EMAIL` | Required | Email for budget notices and scheduled-backup failure alerts. Confirm both AWS subscriptions. |
-| `LIVEORDER_GITHUB_REPOSITORY` | `Sylvester-Ad/live-order` | Exact repository allowed by GitHub OIDC. |
-| `LIVEORDER_GITHUB_OWNER_ID` | `123608416` | Numeric GitHub owner ID included in the OIDC subject condition. |
-| `LIVEORDER_GITHUB_REPOSITORY_ID` | `1403043851` | Numeric GitHub repository ID included in the OIDC subject condition. |
-| `LIVEORDER_GITHUB_ENVIRONMENT` | `production` | Exact GitHub Environment claim allowed to assume the deploy role. |
-| `LIVEORDER_GITHUB_OIDC_PROVIDER_ARN` | Empty | Optional existing account provider ARN for `token.actions.githubusercontent.com`; otherwise CDK creates it. |
-| `LIVEORDER_INSTANCE_TYPE` | `t4g.small` | ARM64 Graviton instance type. |
-| `LIVEORDER_DATA_VOLUME_GIB` | `30` | Encrypted gp3 data volume size; minimum 20 GiB. |
-| `LIVEORDER_INITIALIZE_DATA_VOLUME` | `false` | Explicit permission to format a blank, confirmed-new data volume. Set true only for the clean-start replacement; filesystem checks prevent formatting an already formatted volume. |
-| `LIVEORDER_COMPOSE_VERSION` | `2.39.4` | Pinned Compose v2 plugin version installed on AL2023. |
-| `LIVEORDER_RUNTIME_SECRET_NAME` | `liveorder/production/runtime` | Secrets Manager secret holding Cloudinary credentials. |
-| `LIVEORDER_SITE_ADDRESS` | `:80` | Caddy address; set a valid hostname for automatic HTTPS after DNS is configured. |
+| Variable                             | Default                        | Purpose                                                                                                                                                                            |
+| ------------------------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CDK_DEFAULT_ACCOUNT`                | AWS CLI account                | Explicit target AWS account.                                                                                                                                                       |
+| `CDK_DEFAULT_REGION`                 | AWS CLI region                 | Explicit target AWS region.                                                                                                                                                        |
+| `LIVEORDER_BUDGET_EMAIL`             | Required                       | Email for budget notices and scheduled-backup failure alerts. Confirm both AWS subscriptions.                                                                                      |
+| `LIVEORDER_GITHUB_REPOSITORY`        | `Sylvester-Ad/live-order`      | Exact repository allowed by GitHub OIDC.                                                                                                                                           |
+| `LIVEORDER_GITHUB_OWNER_ID`          | `123608416`                    | Numeric GitHub owner ID included in the OIDC subject condition.                                                                                                                    |
+| `LIVEORDER_GITHUB_REPOSITORY_ID`     | `1403043851`                   | Numeric GitHub repository ID included in the OIDC subject condition.                                                                                                               |
+| `LIVEORDER_GITHUB_ENVIRONMENT`       | `production`                   | Exact GitHub Environment claim allowed to assume the deploy role.                                                                                                                  |
+| `LIVEORDER_GITHUB_OIDC_PROVIDER_ARN` | Empty                          | Optional existing account provider ARN for `token.actions.githubusercontent.com`; otherwise CDK creates it.                                                                        |
+| `LIVEORDER_INSTANCE_TYPE`            | `t4g.small`                    | ARM64 Graviton instance type.                                                                                                                                                      |
+| `LIVEORDER_DATA_VOLUME_GIB`          | `30`                           | Encrypted gp3 data volume size; minimum 20 GiB.                                                                                                                                    |
+| `LIVEORDER_INITIALIZE_DATA_VOLUME`   | `false`                        | Explicit permission to format a blank, confirmed-new data volume. Set true only for the clean-start replacement; filesystem checks prevent formatting an already formatted volume. |
+| `LIVEORDER_COMPOSE_VERSION`          | `2.39.4`                       | Pinned Compose v2 plugin version installed on AL2023.                                                                                                                              |
+| `LIVEORDER_RUNTIME_SECRET_NAME`      | `liveorder/production/runtime` | Secrets Manager secret holding Cloudinary credentials.                                                                                                                             |
+| `LIVEORDER_SITE_ADDRESS`             | `:80`                          | Caddy address; set a valid hostname for automatic HTTPS after DNS is configured.                                                                                                   |
 
 Set the intended account, region, budget email, and—if needed—OIDC provider ARN in `.env` before synthesis. Do not invent an account, domain, or email. The default `:80` configuration is HTTP-only until a real hostname and DNS are supplied.
 
@@ -131,11 +131,15 @@ In Secrets Manager, set `LIVEORDER_RUNTIME_SECRET_NAME` to a JSON object with no
   "SMTP_SECURE": "false",
   "SMTP_REQUIRE_TLS": "true",
   "SMTP_FROM": "LiveOrder <accounts@example.com>",
-  "PUBLIC_APP_URL": "https://liveorder.site"
+  "PUBLIC_APP_URL": "https://liveorder.site",
+  "POSTHOG_API_KEY": "",
+  "POSTHOG_HOST": "https://us.i.posthog.com"
 }
 ```
 
 The instance helper `/usr/local/sbin/liveorder-sync-runtime-env` reads this secret and writes `/opt/liveorder/.env` with owner `ec2-user` and mode `0600`; it does not print credential values. SMTP fields are optional until seller account email is enabled, but the username and password must either both be present or both be absent. Registration, account claiming, and password recovery return service unavailable until SMTP host, sender, and public HTTPS URL are configured. The deploy helper refreshes this file before each release. After rotating the secret, run the sync helper through Session Manager and recreate the backend container. Never pass credentials through SSM parameters, workflow output, Docker build arguments, or frontend variables.
+
+PostHog analytics is optional. To activate only server analytics, set `POSTHOG_API_KEY` to a project ingestion key beginning with `phc_` and set `POSTHOG_HOST` to the configured HTTPS ingestion region. Leave `POSTHOG_API_KEY` empty to disable backend analytics. To activate browser analytics, set the GitHub production Environment variables `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST`, then deploy a Caddy image. `VITE_POSTHOG_KEY` is public; do not use a personal or secret key for it. Verify the PostHog project settings and browser payloads before enabling future event capture.
 
 For LiveOrder's `liveorder.site` domain, set the GitHub production Environment variable `LIVEORDER_SITE_ADDRESS=liveorder.site` before running the production workflow. Point both `liveorder.site` and `www.liveorder.site` DNS records at `ApplicationPublicIp` (a `www` CNAME to the apex is also suitable). Caddy serves the primary hostname, redirects HTTP requests for `www` directly to the primary HTTPS hostname, and redirects HTTPS `www` requests to it. Caddy manages publicly trusted certificates for both hostnames when DNS is correct and inbound ports 80/443 are reachable. The primary hostname's HTTP-to-HTTPS redirect is managed automatically by Caddy. Do not use a placeholder hostname in production. Changing this setting through the application workflow does not require `cdk deploy`.
 

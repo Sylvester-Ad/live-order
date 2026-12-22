@@ -33,6 +33,7 @@ import {
   verifySellerEmail,
 } from "./account-auth.service.js";
 import { authRateLimit } from "./auth-rate-limit.js";
+import { serverAnalytics } from "../analytics/posthog.js";
 
 const router = Router();
 const cookieOptions = {
@@ -63,6 +64,7 @@ router.post("/verify-email", authRateLimit("verify-email", 20), async (req, res,
     const { token } = tokenSchema.parse(req.body);
     const creator = await verifySellerEmail(token);
     const sessionToken = await createCreatorSession(creator.id);
+    serverAnalytics.captureSellerEvent("seller_logged_in", creator.id, {});
     res.cookie("session", sessionToken, cookieOptions);
     return res.json({ data: creatorResponseSchema.parse(creator) });
   } catch (error) { next(error); }
@@ -106,6 +108,7 @@ router.post("/access", authRateLimit("access-code-login", 10), async (req, res, 
     }
 
     const sessionToken = await createCreatorSession(creator.id);
+    serverAnalytics.captureSellerEvent("seller_logged_in", creator.id, {});
 
     res.cookie("session", sessionToken, cookieOptions);
 

@@ -89,6 +89,8 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
+      VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+      VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
       LIVEORDER_INSTANCE_ID: ${{ vars.LIVEORDER_INSTANCE_ID }}
       LIVEORDER_BACKUP_BUCKET: ${{ vars.LIVEORDER_BACKUP_BUCKET }}
       LIVEORDER_SITE_ADDRESS: ${{ vars.LIVEORDER_SITE_ADDRESS }}
@@ -104,7 +106,7 @@ jobs:
           [[ "$LIVEORDER_BACKUP_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || { echo "Set LIVEORDER_BACKUP_BUCKET from the CDK BackupBucketName output."; exit 1; }
           [[ "$LIVEORDER_SITE_ADDRESS" =~ ^(:80|([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}(:[0-9]{1,5})?)$ ]] || { echo "Set LIVEORDER_SITE_ADDRESS to the configured site address."; exit 1; }
           [[ "$LIVEORDER_RUNTIME_SECRET_NAME" =~ ^[A-Za-z0-9/_+=.@-]{1,512}$ ]] || { echo "Set LIVEORDER_RUNTIME_SECRET_NAME to the configured Secrets Manager secret name."; exit 1; }
-      
+
       - name: Debug GitHub OIDC claims
         uses: actions/github-script@v7
         with:
@@ -142,6 +144,8 @@ jobs:
           if ! aws ecr describe-images --repository-name liveorder/caddy \
             --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>&1; then
             docker buildx build --platform linux/arm64 --provenance=false --target caddy \
+              --build-arg "VITE_POSTHOG_KEY=${VITE_POSTHOG_KEY:-}" \
+              --build-arg "VITE_POSTHOG_HOST=${VITE_POSTHOG_HOST:-https://us.i.posthog.com}" \
               --tag "$ECR_REGISTRY/liveorder/caddy:$GITHUB_SHA" --push .
           fi
       - name: Deploy release using AWS Systems Manager

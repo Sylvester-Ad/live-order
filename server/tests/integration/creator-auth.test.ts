@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import app from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { hashAccessCode } from "../../src/shared/utils/credentials.js";
 import { resetTestDatabase } from "../helpers/test-database.js";
+import { serverAnalytics } from "../../src/modules/analytics/posthog.js";
 
 describe("Creator authentication", () => {
   let accessCode: string;
@@ -40,7 +41,27 @@ describe("Creator authentication", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await resetTestDatabase();
+  });
+
+  it("emits seller login only after a successful access-code authentication", async () => {
+    const capture = vi.spyOn(serverAnalytics, "captureSellerEvent");
+
+    await request(app)
+      .post("/api/v1/creator/access")
+      .send({ accessCode })
+      .expect(200);
+    await request(app)
+      .post("/api/v1/creator/access")
+      .send({ accessCode: "invalid" })
+      .expect(401);
+
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      "seller_logged_in",
+      creatorId,
+      {},
+    );
   });
 
   it("returns the authenticated creator", async () => {

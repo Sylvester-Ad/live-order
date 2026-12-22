@@ -4,6 +4,7 @@ import type { CreateLiveInput } from "./lives.schemas.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import type { UpdateLiveInput } from "./lives.schemas.js";
 import { serializeProductImages } from "../products/product-images.service.js";
+import { serverAnalytics } from "../analytics/posthog.js";
 
 type StoreStatus = "DRAFT" | "PUBLISHED" | "UNPUBLISHED";
 
@@ -32,7 +33,7 @@ function generateSlug(name: string): string {
 }
 
 export async function createStore(creatorId: string, input: CreateLiveInput) {
-  return prisma.$transaction(async (tx) => {
+  const store = await prisma.$transaction(async (tx) => {
     const inheritedSettings = await tx.creatorMobileMoneySettings.findUnique({
       where: { creatorId },
       select: {
@@ -60,6 +61,10 @@ export async function createStore(creatorId: string, input: CreateLiveInput) {
       },
     });
   });
+  serverAnalytics.captureSellerEvent("store_created", creatorId, {
+    store_id: store.id,
+  });
+  return store;
 }
 
 async function findOwnedStore(creatorId: string, storeId: string, legacy = false) {
@@ -117,7 +122,7 @@ async function transitionStore(
     invalidStoreTransition(store.status, targetStatus, legacy);
   }
 
-  return prisma.store.update({
+  const updatedStore = await prisma.store.update({
     where: { id: store.id },
     data: {
       status: targetStatus,
@@ -125,6 +130,14 @@ async function transitionStore(
       ...(options.tiktokLiveUrl !== undefined && { tiktokLiveUrl: options.tiktokLiveUrl }),
     },
   });
+  if (!sameStatus) {
+    serverAnalytics.captureSellerEvent(
+      targetStatus === "PUBLISHED" ? "store_published" : "store_unpublished",
+      creatorId,
+      { store_id: store.id },
+    );
+  }
+  return updatedStore;
 }
 
 export async function publishStore(creatorId: string, storeId: string) {

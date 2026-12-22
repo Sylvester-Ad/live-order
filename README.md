@@ -71,6 +71,49 @@ New sellers register with email and password. Existing sellers use **Claim your 
 
 Missing or invalid SMTP configuration fails account email operations with a service-unavailable response. Do not put SMTP credentials in frontend variables, source control, or container build arguments. Automated tests use an in-memory mail capture instead of SMTP.
 
+## Product analytics foundation
+
+LiveOrder's PostHog event catalogue is optional. With no valid project configuration the application remains fully functional and emits no analytics. The browser SDK is dynamically imported only when the first identity or event action needs it, as a separate chunk; it is not part of the initial application bundle. Automatic capture, pageviews, page leaves, session recordings, surveys, web experiments, GeoIP, and tracing-header capture are disabled.
+
+### Event catalogue
+
+| Event | Trigger and source of truth | Permitted properties |
+| --- | --- | --- |
+| `seller_registered` | First Creator account is persisted and its verification email is sent successfully; backend | `creator_id` |
+| `seller_logged_in` | Password/access-code authentication or email verification establishes a session; backend | `creator_id` |
+| `store_created` | Store creation commits; backend | `creator_id`, `store_id` |
+| `store_published` / `store_unpublished` | Store status successfully transitions; backend. No event for an unchanged status. | `creator_id`, `store_id` |
+| `product_created` | New product creation commits; backend. Idempotent retries are not counted again. | `creator_id`, `store_id`, `product_id` |
+| `product_updated` | Product fields successfully change; backend. No event for unchanged fields. | `creator_id`, `store_id`, `product_id` |
+| `product_image_uploaded` | Image is first persisted and associated with its product; backend. Retries are not counted again. | `creator_id`, `store_id`, `product_id` |
+| `order_marked_paid` | Order successfully transitions to paid; backend. Repeated paid requests are not counted again. | `creator_id`, `store_id`, `order_id` |
+| `seller_order_viewed` | Seller order list or order details load successfully; frontend, once per viewed route context. | `store_id` |
+| `store_viewed` | Public Store data loads successfully; frontend, once per Store page visit. | `store_id` |
+| `product_viewed` | Customer opens product details; frontend, once per opening. | `store_id`, `product_id` |
+| `product_added_to_cart` | Cart accepts at least one requested unit; frontend. | `store_id`, `product_id`, `cart_item_count` |
+| `checkout_started` | Customer first focuses a checkout contact field for the current Store; frontend, once per Store visit. | `store_id`, `cart_item_count` |
+| `order_viewed` | Customer sees the successful order confirmation; frontend, once per confirmation view. | `store_id`, `order_id` |
+| `order_created` | Order transaction commits; backend. Idempotent retries resolving to an existing order are not counted again. | `store_id`, `order_id`, `item_count` |
+
+The backend event service applies an event-specific allowlist and accepts only primitive IDs and non-negative counts. Unknown keys, sensitive key names, nested objects, arrays, nulls, and unexpected value types are discarded. No event includes contact details, addresses, free text, payment details, product names, or raw order records. URL query strings are removed from any SDK-generated URL properties.
+
+### Identity and checkout attribution
+
+* Authenticated sellers use `creator_<Creator ID>`. Store switching does not change this identity. Login transitions from an anonymous identity reset it first, and logout/password reset reset seller identity.
+* Public visitors use PostHog's anonymous browser identity with its normal browser persistence. It is not a unique-person count: one person may use several browsers and several people may share a browser.
+* For conversion attribution, the frontend may send a PostHog anonymous UUID in the optional `X-Analytics-Visitor-Id` order-request header. The backend accepts only a UUID-shaped anonymous ID and uses it as `order_created`'s PostHog distinct ID. Invalid or absent IDs are ignored; the order uses a non-customer `order_<Order ID>` distinct ID instead. The identifier is not put in the order body, idempotency key, or business database.
+* Existing order idempotency remains authoritative. PostHog receives a successful order event only for the request that newly creates the order.
+
+### Configuration and verification
+
+For local development, set `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST` in `client/.env`; set `POSTHOG_API_KEY` and `POSTHOG_HOST` in the server's environment (normally the repository root `.env`). Use the PostHog **project ingestion key** beginning with `phc_`, never a personal API key. Browser `VITE_*` values are public. Leave the key blank to disable analytics. Host examples are `https://us.i.posthog.com` and `https://eu.i.posthog.com`.
+
+When analytics is deliberately configured in a test or deployed environment, verify event names and allowlisted properties in PostHog's live events view while exercising the documented flows. Confirm invalid/missing visitor IDs still create orders and verify the backend's deduplication against repeated order requests. Do not enable additional automatic capture or session replay.
+
+Before production activation, review the customer and seller privacy notice, applicable consent/lawful-basis requirements, PostHog project access and retention settings, and regional data-transfer requirements. No consent or analytics opt-out UI is implemented in this phase. GeoIP enrichment is disabled, but analytics requests still reach the configured PostHog host and may expose ordinary network metadata to that service; verify the project's processing and retention settings before enabling it.
+
+The application database remains authoritative for total sellers, Stores, products, and orders, as well as payment and inventory state. PostHog is a behavioural analytics aid and may be delayed, unavailable, or incomplete; it must not be used as the system of record for business metrics.
+
 ## Health checks and logs
 
 * `GET /api/health` is liveness: it reports that the HTTP process responds and does not require a database query.

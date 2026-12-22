@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
 
 import { useCurrentCreator, useLogout } from "../../features/auth/hooks/use-auth";
 import { useStores } from "../../features/lives/hooks/use-lives";
@@ -154,6 +154,16 @@ export function SellerLayout() {
           )}
           <Outlet />
         </main>
+        <footer className="border-t border-border bg-surface px-4 py-4 pb-24 text-center text-sm sm:px-7 lg:px-10 lg:pb-4">
+          <nav aria-label="Legal links" className="flex justify-center gap-4">
+            <Link className="font-semibold text-brand-700 hover:text-brand-900" to="/privacy">
+              Privacy Policy
+            </Link>
+            <Link className="font-semibold text-brand-700 hover:text-brand-900" to="/terms">
+              Terms of Service
+            </Link>
+          </nav>
+        </footer>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { createWithOrderReference } from "./order-reference.js";
 import type { CreateOrderInput } from "./orders.schemas.js";
 import { getImageStorage } from "../products/image-storage/index.js";
 import { createPaginationMetadata, type PaginationInput } from "../../shared/utils/pagination.js";
+import { serverAnalytics } from "../analytics/posthog.js";
 
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -57,6 +58,7 @@ export async function createOrder(
   storeId: string,
   input: CreateOrderInput,
   idempotencyKey?: string,
+  visitorId?: string,
 ) {
   const requestFingerprint = idempotencyKey ? fingerprintRequest(storeId, input) : undefined;
 
@@ -76,7 +78,7 @@ export async function createOrder(
   }
 
   try {
-    return await createWithOrderReference((reference) => prisma.$transaction(async (tx) => {
+    const order = await createWithOrderReference((reference) => prisma.$transaction(async (tx) => {
       const requestedQuantities = new Map<string, number>();
       for (const item of input.items) {
         requestedQuantities.set(
@@ -225,6 +227,15 @@ export async function createOrder(
         },
       });
     }));
+    serverAnalytics.captureOrderCreated(
+      {
+        store_id: order.storeId,
+        order_id: order.id,
+        item_count: order.items.length,
+      },
+      visitorId,
+    );
+    return order;
   } catch (error) {
     // A competing request may have committed this key while this transaction
     // was waiting on SQLite's write lock or attempting the unique insert.
@@ -337,6 +348,7 @@ export async function markOrderAsPaid(
     },
     select: {
       id: true,
+      storeId: true,
       paymentStatus: true,
     },
   });
@@ -352,7 +364,7 @@ export async function markOrderAsPaid(
     });
   }
 
-  return prisma.order.update({
+  const updatedOrder = await prisma.order.update({
     where: { id: order.id },
     data: {
       paymentStatus: "PAID",
@@ -361,6 +373,11 @@ export async function markOrderAsPaid(
       items: true,
     },
   });
+  serverAnalytics.captureSellerEvent("order_marked_paid", creatorId, {
+    store_id: updatedOrder.storeId,
+    order_id: updatedOrder.id,
+  });
+  return updatedOrder;
 }
 
 export async function exportOrders(creatorId: string, storeId: string) {

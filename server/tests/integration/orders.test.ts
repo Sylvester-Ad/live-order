@@ -1,9 +1,10 @@
 import request from "supertest";
 import app from "../../src/app.js";
 import { randomUUID } from "node:crypto";
-import { beforeEach, afterEach, describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../src/database/prisma.js";
 import { hashAccessCode } from "../../src/shared/utils/credentials.js";
+import { serverAnalytics } from "../../src/modules/analytics/posthog.js";
 import { resetTestDatabase } from "../helpers/test-database.js";
 
 function createProductRequest(liveId: string) {
@@ -91,6 +92,7 @@ describe("Orders API", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await resetTestDatabase();
   });
 
@@ -430,10 +432,14 @@ describe("Orders API", () => {
   });
 
   it("returns the original order for an identical idempotent retry", async () => {
+    const captureOrder = vi.spyOn(serverAnalytics, "captureOrderCreated");
+    const captureSeller = vi.spyOn(serverAnalytics, "captureSellerEvent");
     const idempotencyKey = randomUUID();
+    const visitorId = randomUUID();
     const first = await request(app)
       .post(`/api/v1/lives/${liveId}/orders`)
       .set("Idempotency-Key", idempotencyKey)
+      .set("X-Analytics-Visitor-Id", visitorId)
       .send({
         customerName: "Ama Mensah",
         customerPhone: "0241234567",
@@ -443,6 +449,7 @@ describe("Orders API", () => {
     const retry = await request(app)
       .post(`/api/v1/lives/${liveId}/orders`)
       .set("Idempotency-Key", idempotencyKey)
+      .set("X-Analytics-Visitor-Id", visitorId)
       .send({
         deliveryLocation: "Madina, Accra",
         customerPhone: "0241234567",
@@ -456,6 +463,62 @@ describe("Orders API", () => {
     expect(retry.body.data.reference).toBe(first.body.data.reference);
     expect(await prisma.order.count()).toBe(1);
     expect((await prisma.product.findUnique({ where: { id: tShirtId } }))?.stockQuantity).toBe(18);
+    expect(captureOrder).toHaveBeenCalledExactlyOnceWith(
+      {
+        store_id: liveId,
+        order_id: first.body.data.id,
+        item_count: 1,
+      },
+      visitorId,
+    );
+
+    const invalidVisitorIdOrder = await request(app)
+      .post(`/api/v1/lives/${liveId}/orders`)
+      .set("X-Analytics-Visitor-Id", "customer@example.com")
+      .send({
+        customerName: "Ama Mensah",
+        customerPhone: "0241234567",
+        deliveryLocation: "Madina, Accra",
+        items: [{ productId: capId, quantity: 1 }],
+      })
+      .expect(201);
+    expect(captureOrder).toHaveBeenNthCalledWith(
+      2,
+      {
+        store_id: liveId,
+        order_id: invalidVisitorIdOrder.body.data.id,
+        item_count: 1,
+      },
+      "customer@example.com",
+    );
+
+    await request(app)
+      .post(`/api/v1/lives/${liveId}/orders`)
+      .set("Idempotency-Key", randomUUID())
+      .send({
+        customerName: "Ama Mensah",
+        customerPhone: "0241234567",
+        deliveryLocation: "Madina, Accra",
+        items: [{ productId: randomUUID(), quantity: 1 }],
+      })
+      .expect(400);
+    expect(captureOrder).toHaveBeenCalledTimes(2);
+
+    await request(app)
+      .patch(`/api/v1/orders/${first.body.data.id}`)
+      .set("Cookie", cookie)
+      .send({ paymentStatus: "PAID" })
+      .expect(200);
+    await request(app)
+      .patch(`/api/v1/orders/${first.body.data.id}`)
+      .set("Cookie", cookie)
+      .send({ paymentStatus: "PAID" })
+      .expect(200);
+    expect(captureSeller).toHaveBeenCalledExactlyOnceWith(
+      "order_marked_paid",
+      expect.any(String),
+      { store_id: liveId, order_id: first.body.data.id },
+    );
   });
 
   it("rejects reuse of an idempotency key for a different request", async () => {

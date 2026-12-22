@@ -22,9 +22,13 @@ import { OrdersPage } from "../features/orders/pages/orders-page";
 import { MobileMoneySettingsPage } from "../features/payments/pages/mobile-money-settings-page";
 import { NotFoundPage } from "./NotFoundPage";
 import { LegacyLiveRouteRedirect, LegacyPaymentRouteRedirect } from "../features/lives/pages/legacy-seller-redirects";
+import { PrivacyPage } from "../features/privacy/pages/privacy-page";
+import { TermsPage } from "../features/terms/pages/terms-page";
 
 export const routeConfig: RouteObject[] = [
   { path: "/", element: <LandingPage /> },
+  { path: "/privacy", element: <PrivacyPage /> },
+  { path: "/terms", element: <TermsPage /> },
   {
     path: "/login",
     element: <LoginPage />,

@@ -25,6 +25,15 @@ aws secretsmanager get-secret-value \
       and .SMTP_REQUIRE_TLS == "true"
       and .SMTP_FROM == "LiveOrder <accounts@mail.liveorder.site>"
       and .PUBLIC_APP_URL == "https://liveorder.site"
+      and ((((.POSTHOG_API_KEY // "") | type) == "string"))
+      and ((((.POSTHOG_HOST // "") | type) == "string"))
+      and (
+        ((.POSTHOG_API_KEY // "") | length) == 0
+        or (
+          ((.POSTHOG_API_KEY // "") | startswith("phc_"))
+          and ((.POSTHOG_HOST // "") | startswith("https://"))
+        )
+      )
     then
       {
         CLOUDINARY_CLOUD_NAME,
@@ -37,7 +46,9 @@ aws secretsmanager get-secret-value \
         SMTP_SECURE: (.SMTP_SECURE // "false"),
         SMTP_REQUIRE_TLS: (.SMTP_REQUIRE_TLS // "true"),
         SMTP_FROM: (.SMTP_FROM // ""),
-        PUBLIC_APP_URL: (.PUBLIC_APP_URL // "")
+        PUBLIC_APP_URL: (.PUBLIC_APP_URL // ""),
+        POSTHOG_API_KEY: (.POSTHOG_API_KEY // ""),
+        POSTHOG_HOST: (.POSTHOG_HOST // "https://us.i.posthog.com")
       }
       | to_entries
       | map(.key + "=\"" + (.value | tostring | dotenv) + "\"")

@@ -1,5 +1,6 @@
 import app from "./app.js";
 import { prisma } from "./database/prisma.js";
+import { serverAnalytics } from "./modules/analytics/posthog.js";
 
 const PORT = process.env.PORT ?? 3000;
 
@@ -22,17 +23,20 @@ async function shutdown(signal: NodeJS.Signals) {
   forceExitTimer.unref();
 
   server.close((error) => {
-    void prisma.$disconnect().then(() => {
-      if (error) {
-        console.error("HTTP server shutdown failed.");
+    void Promise.all([prisma.$disconnect(), serverAnalytics.shutdown()])
+      .then(() => {
+        if (error) {
+          console.error("HTTP server shutdown failed.");
+          process.exitCode = 1;
+        }
+      })
+      .catch(() => {
+        console.error("Database or analytics shutdown failed.");
         process.exitCode = 1;
-      }
-    }).catch(() => {
-      console.error("Database shutdown failed.");
-      process.exitCode = 1;
-    }).finally(() => {
-      clearTimeout(forceExitTimer);
-    });
+      })
+      .finally(() => {
+        clearTimeout(forceExitTimer);
+      });
   });
 }
 
