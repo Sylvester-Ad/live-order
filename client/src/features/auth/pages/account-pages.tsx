@@ -40,6 +40,13 @@ export function RegisterPage() {
         <TextField autoComplete="name" label="Your name" maxLength={100} onChange={(event) => setName(event.currentTarget.value)} required value={name} />
         <TextField autoComplete="email" label="Email" onChange={(event) => setEmail(event.currentTarget.value)} required type="email" value={email} />
         <TextField autoComplete="new-password" hint="At least 12 characters with uppercase, lowercase, and a number." label="Password" minLength={12} onChange={(event) => setPassword(event.currentTarget.value)} pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{12,128}" required type="password" value={password} />
+        <p className="text-sm leading-6 text-ink-muted">
+          Your account information is used to create and manage your seller account.{" "}
+          <Link className="font-semibold text-brand-700 hover:text-brand-900" to="/privacy">
+            Read our Privacy Policy
+          </Link>
+          .
+        </p>
         <Button disabled={register.isPending} type="submit">{register.isPending ? "Sending…" : "Create account"}</Button>
       </form>
     </>}

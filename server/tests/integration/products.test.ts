@@ -6,6 +6,7 @@ import { prisma } from "../../src/database/prisma.js";
 import { hashAccessCode } from "../../src/shared/utils/credentials.js";
 import { cloudinaryStorage } from "../../src/modules/products/image-storage/cloudinary-storage.js";
 import { createProduct } from "../../src/modules/products/products.service.js";
+import { serverAnalytics } from "../../src/modules/analytics/posthog.js";
 import { resetTestDatabase } from "../helpers/test-database.js";
 
 function createProductRequest(liveId: string, idempotencyKey = randomUUID()) {
@@ -108,6 +109,49 @@ describe("Products API", () => {
     expect(retry.body.data.id).toBe(first.body.data.id);
     expect(await prisma.product.count()).toBe(1);
     expect(await prisma.productCreationRequest.count()).toBe(1);
+  });
+
+  it("emits product events only for newly created or changed products", async () => {
+    const capture = vi.spyOn(serverAnalytics, "captureSellerEvent");
+    const idempotencyKey = randomUUID();
+    const input = { name: "Analytics shirt", price: 2500, stockQuantity: 3 };
+    const first = await createProductRequest(liveId, idempotencyKey)
+      .set("Cookie", cookie)
+      .send(input)
+      .expect(201);
+    await createProductRequest(liveId, idempotencyKey)
+      .set("Cookie", cookie)
+      .send(input)
+      .expect(201);
+    await request(app)
+      .patch(`/api/v1/lives/${liveId}/products/${first.body.data.id}`)
+      .set("Cookie", cookie)
+      .send({ stockQuantity: 4 })
+      .expect(200);
+    await request(app)
+      .patch(`/api/v1/lives/${liveId}/products/${first.body.data.id}`)
+      .set("Cookie", cookie)
+      .send({ stockQuantity: 4 })
+      .expect(200);
+    await request(app)
+      .post(`/api/v1/lives/${liveId}/products`)
+      .set("Cookie", cookie)
+      .set("Idempotency-Key", randomUUID())
+      .send({ name: "", price: 2500 })
+      .expect(400);
+
+    expect(capture.mock.calls).toEqual([
+      [
+        "product_created",
+        creatorId,
+        { store_id: liveId, product_id: first.body.data.id },
+      ],
+      [
+        "product_updated",
+        creatorId,
+        { store_id: liveId, product_id: first.body.data.id },
+      ],
+    ]);
   });
 
   it("rejects a matching key with a different normalized payload", async () => {

@@ -37,7 +37,12 @@ router.post("/lives/:liveId/orders", async (req, res, next) => {
       });
     }
 
-    const order = await createOrder(liveId, input, idempotencyKey);
+    const order = await createOrder(
+      liveId,
+      input,
+      idempotencyKey,
+      req.get("X-Analytics-Visitor-Id"),
+    );
 
     return res.status(201).json({
       data: orderResponseSchema.parse({ ...order, liveId: order.storeId }),

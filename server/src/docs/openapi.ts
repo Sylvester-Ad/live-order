@@ -672,6 +672,11 @@ registry.registerPath({
         param: { name: "Idempotency-Key", in: "header" },
         description: "A UUID reused for retries of the same logical order request.",
       }),
+      "X-Analytics-Visitor-Id": z.string().optional().openapi({
+        param: { name: "X-Analytics-Visitor-Id", in: "header" },
+        description:
+          "Optional anonymous PostHog browser ID used only for conversion attribution. Invalid or missing values are ignored and never affect order creation.",
+      }),
     }),
     body: {
       required: true,

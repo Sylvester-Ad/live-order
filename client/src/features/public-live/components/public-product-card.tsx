@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { analytics } from "../../../lib/analytics";
 import { formatPesewas } from "../../../lib/format-money";
 import type { PublicStorefront } from "../api/public-live-api";
 import { PublicProductDetailsDialog } from "./public-product-details-dialog";
@@ -7,6 +8,7 @@ import { PublicProductDetailsDialog } from "./public-product-details-dialog";
 type PublicProduct = PublicStorefront["products"][number];
 
 export function PublicProductCard({
+  storeId,
   product,
   quantityInOrder,
   quantity,
@@ -16,6 +18,7 @@ export function PublicProductCard({
   onOptionChange,
   onAdd,
 }: {
+  storeId: string;
   product: PublicProduct;
   quantityInOrder: number;
   quantity: number;
@@ -31,12 +34,22 @@ export function PublicProductCard({
   const primaryImage = images.find((image) => image.isPrimary) ?? images[0];
   const isAvailable = product.available && product.stockQuantity > 0;
 
+  function openDetails() {
+    if (!detailsOpen) {
+      analytics.captureCustomerEvent("product_viewed", {
+        store_id: storeId,
+        product_id: product.id,
+      });
+    }
+    setDetailsOpen(true);
+  }
+
   return (
     <article className="overflow-hidden rounded-panel border border-border bg-white shadow-card transition-shadow hover:shadow-panel">
       <button
         aria-label={`See photos and details for ${product.name}`}
         className="group relative block w-full overflow-hidden bg-canvas text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
-        onClick={() => setDetailsOpen(true)}
+        onClick={openDetails}
         type="button"
       >
         {primaryImage && !imageFailed ? (
@@ -78,7 +91,7 @@ export function PublicProductCard({
           <button
             aria-label={`View ${product.name} details`}
             className="min-h-10 shrink-0 rounded-control border border-brand-700 px-3 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
-            onClick={() => setDetailsOpen(true)}
+            onClick={openDetails}
             type="button"
           >
             View details

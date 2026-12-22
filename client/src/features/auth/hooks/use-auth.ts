@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { authApi, type ClaimInput, type PasswordLoginInput, type PasswordResetInput, type RegistrationInput } from "../api/auth-api";
+import { analytics } from "../../../lib/analytics";
+import {
+  authApi,
+  type ClaimInput,
+  type PasswordLoginInput,
+  type PasswordResetInput,
+  type RegistrationInput,
+} from "../api/auth-api";
 
 export const creatorQueryKey = ["creator", "session"] as const;
 
@@ -19,29 +26,39 @@ export function useLogin() {
   return useMutation({
     mutationFn: (input: PasswordLoginInput) => authApi.passwordLogin(input),
     onSuccess: (creator) => {
+      analytics.identifyCreator(creator.id);
       queryClient.setQueryData(creatorQueryKey, creator);
     },
   });
 }
 
 export function useRegisterSeller() {
-  return useMutation({ mutationFn: (input: RegistrationInput) => authApi.register(input) });
+  return useMutation({
+    mutationFn: (input: RegistrationInput) => authApi.register(input),
+  });
 }
 
 export function useClaimSeller() {
-  return useMutation({ mutationFn: (input: ClaimInput) => authApi.claim(input) });
+  return useMutation({
+    mutationFn: (input: ClaimInput) => authApi.claim(input),
+  });
 }
 
 export function useVerifySellerEmail() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (token: string) => authApi.verifyEmail({ token }),
-    onSuccess: (creator) => queryClient.setQueryData(creatorQueryKey, creator),
+    onSuccess: (creator) => {
+      analytics.identifyCreator(creator.id);
+      queryClient.setQueryData(creatorQueryKey, creator);
+    },
   });
 }
 
 export function useRequestPasswordReset() {
-  return useMutation({ mutationFn: (email: string) => authApi.requestPasswordReset({ email }) });
+  return useMutation({
+    mutationFn: (email: string) => authApi.requestPasswordReset({ email }),
+  });
 }
 
 export function useResetSellerPassword() {
@@ -49,6 +66,7 @@ export function useResetSellerPassword() {
   return useMutation({
     mutationFn: (input: PasswordResetInput) => authApi.resetPassword(input),
     onSuccess: async () => {
+      analytics.resetIdentity();
       await queryClient.cancelQueries();
       queryClient.clear();
     },
@@ -61,6 +79,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => authApi.logout(),
     onSuccess: async () => {
+      analytics.resetIdentity();
       await queryClient.cancelQueries();
       queryClient.clear();
     },

@@ -5,6 +5,7 @@ import app from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { cloudinaryStorage } from "../../src/modules/products/image-storage/cloudinary-storage.js";
 import { hashAccessCode } from "../../src/shared/utils/credentials.js";
+import { serverAnalytics } from "../../src/modules/analytics/posthog.js";
 import { resetTestDatabase } from "../helpers/test-database.js";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -44,10 +45,22 @@ describe("Store-oriented API compatibility", () => {
   });
 
   it("creates, lists, edits, publishes, unpublishes, and republishes Stores", async () => {
+    const capture = vi.spyOn(serverAnalytics, "captureSellerEvent");
     expect((await request(app).get("/api/v1/stores").set("Cookie", cookie).expect(200)).body.data)
       .toEqual([expect.objectContaining({ id: storeId, status: "DRAFT" })]);
     expect((await request(app).get(`/api/v1/stores/${storeId}`).set("Cookie", cookie).expect(200))
       .body.data).toMatchObject({ id: storeId, status: "DRAFT" });
+
+    const newStore = await request(app)
+      .post("/api/v1/stores")
+      .set("Cookie", cookie)
+      .send({ name: "Analytics Store" })
+      .expect(201);
+    await request(app)
+      .post("/api/v1/stores")
+      .set("Cookie", cookie)
+      .send({})
+      .expect(400);
 
     const edited = await request(app)
       .patch(`/api/v1/stores/${storeId}`)
@@ -59,10 +72,22 @@ describe("Store-oriented API compatibility", () => {
 
     expect((await request(app).post(`/api/v1/stores/${storeId}/publish`).set("Cookie", cookie).expect(200))
       .body.data.status).toBe("PUBLISHED");
+    await request(app).post(`/api/v1/stores/${storeId}/publish`).set("Cookie", cookie).expect(200);
     expect((await request(app).post(`/api/v1/stores/${storeId}/unpublish`).set("Cookie", cookie).expect(200))
       .body.data.status).toBe("UNPUBLISHED");
+    await request(app).post(`/api/v1/stores/${storeId}/unpublish`).set("Cookie", cookie).expect(200);
     expect((await request(app).post(`/api/v1/stores/${storeId}/publish`).set("Cookie", cookie).expect(200))
       .body.data.status).toBe("PUBLISHED");
+    expect(capture.mock.calls).toEqual([
+      [
+        "store_created",
+        creatorId,
+        { store_id: newStore.body.data.id },
+      ],
+      ["store_published", creatorId, { store_id: storeId }],
+      ["store_unpublished", creatorId, { store_id: storeId }],
+      ["store_published", creatorId, { store_id: storeId }],
+    ]);
   });
 
   it("shares product CRUD and creation idempotency with the Live API while serializing Store fields", async () => {
@@ -109,6 +134,7 @@ describe("Store-oriented API compatibility", () => {
   });
 
   it("shares upload idempotency and recovery across Store and Live routes", async () => {
+    const capture = vi.spyOn(serverAnalytics, "captureSellerEvent");
     const upload = vi.spyOn(cloudinaryStorage, "upload").mockImplementation(async ({ storageId }) => ({
       url: `https://images.example/${storageId}.png`,
       storageId,
@@ -116,6 +142,13 @@ describe("Store-oriented API compatibility", () => {
     }));
     const remove = vi.spyOn(cloudinaryStorage, "delete").mockResolvedValue(undefined);
     const product = await prisma.product.create({ data: { storeId, name: "Photo item", price: 1200 } });
+    await request(app)
+      .post(`/api/v1/stores/${storeId}/products/${product.id}/images`)
+      .set("Cookie", cookie)
+      .set("Idempotency-Key", randomUUID())
+      .attach("image", Buffer.from("not-an-image"), { filename: "item.png", contentType: "image/png" })
+      .expect(400);
+    expect(capture).not.toHaveBeenCalled();
     const key = randomUUID();
 
     const first = await request(app)
@@ -142,6 +175,11 @@ describe("Store-oriented API compatibility", () => {
       .expect(200);
     expect(retry.body.data.image.id).toBe(first.body.data.image.id);
     expect(upload).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      "product_image_uploaded",
+      creatorId,
+      { store_id: storeId, product_id: product.id },
+    );
 
     const selected = await request(app)
       .patch(`/api/v1/stores/${storeId}/products/${product.id}/images/${first.body.data.image.id}/primary`)

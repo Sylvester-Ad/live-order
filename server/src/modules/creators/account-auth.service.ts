@@ -5,6 +5,7 @@ import { hashAccessCode, verifyAccessCode } from "../../shared/utils/credentials
 import { generateSessionToken, hashSessionToken } from "../../shared/utils/sessions.js";
 import { assertEmailDeliveryConfigured, sendPasswordResetEmail, sendVerificationEmail } from "./email-delivery.js";
 import type { ClaimInput, PasswordLoginInput, PasswordResetInput, RegisterInput } from "./auth.schemas.js";
+import { serverAnalytics } from "../analytics/posthog.js";
 
 const verificationTtlMs = 24 * 60 * 60 * 1000;
 const resetTtlMs = 60 * 60 * 1000;
@@ -103,6 +104,7 @@ export async function registerSeller(input: RegisterInput) {
     const { token, tokenHash } = await saveVerification(creatorId, email, input.password, input.name);
     stagedTokenHash = tokenHash;
     await sendVerificationEmail(email, token);
+    serverAnalytics.captureSellerEvent("seller_registered", creatorId, {});
   } catch (error) {
     await prisma.$transaction([
       ...(stagedTokenHash ? [prisma.creatorAuthToken.deleteMany({ where: { creatorId, tokenHash: stagedTokenHash } })] : []),
@@ -190,6 +192,7 @@ export async function passwordLogin(input: PasswordLoginInput) {
   }
   const token = generateSessionToken();
   await prisma.creatorSession.create({ data: { creatorId: creator.id, tokenHash: hashSessionToken(token), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) } });
+  serverAnalytics.captureSellerEvent("seller_logged_in", creator.id, {});
   return { creator: { id: creator.id, name: creator.name }, token };
 }
 

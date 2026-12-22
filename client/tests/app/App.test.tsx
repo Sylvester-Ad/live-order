@@ -34,12 +34,13 @@ describe("application routes", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /turn your product posts into orders you can keep track of/i,
+        name: "Turn social media interest into organised orders.",
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Instagram, TikTok, Facebook, WhatsApp or in person/i),
+      screen.getByText(/Create your online Store, share your products wherever your customers find you/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Customers can browse and order without creating an account/i)).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
         name: "Selling moves fast. Details get left behind.",
@@ -56,12 +57,31 @@ describe("application routes", () => {
         name: "Your link travels. Orders land here.",
       }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Customers browse your Store and order there\. Messages do not sync\./))
+      .toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "A Store customers can browse" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /create your online store/i }),
     ).toHaveAttribute("href", "/register");
+    expect(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    ).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
+    expect(screen.getByRole("link", { name: "support@liveorder.site" }))
+      .toHaveAttribute("href", "mailto:support@liveorder.site");
+    expect(screen.getByRole("link", { name: /Chat with Sylvester · 050 962 3357/ }))
+      .toHaveAttribute("href", "https://wa.me/233509623357");
+    expect(screen.getByRole("link", { name: /Chat with Rose · 053 280 2277/ }))
+      .toHaveAttribute("href", "https://wa.me/233532802277");
+    for (const link of [
+      screen.getByRole("link", { name: /Chat with Sylvester/ }),
+      screen.getByRole("link", { name: /Chat with Rose/ }),
+    ]) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
     expect(
       screen.getAllByRole("link", { name: /sign in/i })[0],
     ).toHaveAttribute("href", "/login");
@@ -76,6 +96,9 @@ describe("application routes", () => {
     }, 202)));
 
     renderRoute("/register");
+    expect(
+      await screen.findByRole("link", { name: "Read our Privacy Policy" }),
+    ).toHaveAttribute("href", "/privacy");
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ama" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ama@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "SellerPassword123" } });
@@ -84,6 +107,42 @@ describe("application routes", () => {
     expect(await screen.findByText("Request received.")).toBeInTheDocument();
     expect(screen.queryByText(/Check your email for a verification link/i)).not.toBeInTheDocument();
     expect(screen.getByText(/If the details can be used, LiveOrder will email next steps/i)).toBeInTheDocument();
+  });
+
+  it("shows the privacy policy on a public route without checking seller authentication", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderRoute("/privacy");
+
+    expect(screen.getByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Information we collect" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Data retention" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "support@liveorder.site" }))
+      .toHaveAttribute("href", "mailto:support@liveorder.site");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the terms of service on a public route without checking seller authentication", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderRoute("/terms");
+
+    expect(screen.getByRole("heading", { name: "Terms of Service" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Seller responsibilities" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Customer responsibilities" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Orders and payment" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Account access and misuse" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Changes to these terms" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Fees" })).toBeInTheDocument();
+    expect(screen.getByText(/Submitting an order does not guarantee that the seller will accept or fulfil it/))
+      .toBeInTheDocument();
+    expect(screen.getByText(/LiveOrder may restrict, suspend, or terminate access in response to serious misuse/))
+      .toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "support@liveorder.site" }))
+      .toHaveAttribute("href", "mailto:support@liveorder.site");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("redirects unauthenticated sellers to login", async () => {

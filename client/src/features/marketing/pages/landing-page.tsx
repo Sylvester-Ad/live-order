@@ -132,12 +132,12 @@ export function LandingPage() {
               Made for independent sellers
             </p>
             <h1 className="max-w-2xl text-4xl font-bold leading-[1.06] tracking-tight text-ink sm:text-5xl lg:text-6xl">
-              Turn your product posts into orders you can keep track of.
+              Turn social media interest into organised orders.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-8 text-ink-muted sm:text-xl">
-              Wherever customers find you—Instagram, TikTok, Facebook, WhatsApp
-              or in person—share one Store link for browsing and ordering, then
-              manage every order in one organised place.
+              Create your online Store, share your products wherever your
+              customers find you, and manage incoming orders in one place.
+              Customers can browse and order without creating an account.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link className={buttonClassName("primary", "lg")} to="/register">
@@ -259,7 +259,7 @@ export function LandingPage() {
               </Link>
             </div>
             <div
-              aria-label="Customer messages become clear order details in the seller workspace"
+              aria-label="Customer chat messages shown beside the seller order-management workspace"
               className="grid items-center gap-4 sm:grid-cols-[1fr_auto_1.1fr]"
               data-handoff
               role="img"
@@ -405,22 +405,43 @@ export function LandingPage() {
       </section>
 
       <footer className="border-t border-border bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-7 lg:px-10">
-          <Brand link={false} />
-          <p className="text-sm text-ink-muted">
-            Your products. Your customers. One place for orders.
-          </p>
-          <div className="flex items-center gap-5 text-sm font-semibold">
-            <Link className="text-ink-muted hover:text-ink" to="/login">
-              Sign in
-            </Link>
-            <Link
-              className="text-brand-700 hover:text-brand-900"
-              to="/register"
-            >
-              Create a Store
-            </Link>
+        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-7 sm:px-7 lg:grid-cols-[1fr_auto_auto] lg:items-start lg:px-10">
+          <div>
+            <Brand link={false} />
+            <p className="mt-2 text-sm text-ink-muted">
+              Your products. Your customers. One place for orders.
+            </p>
           </div>
+          <section aria-label="Support contacts">
+            <h2 className="text-sm font-bold text-ink">Need a hand?</h2>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              <a className="font-semibold text-brand-700 hover:text-brand-900" href="mailto:support@liveorder.site">
+                support@liveorder.site
+              </a>
+              <a
+                className="text-ink-muted hover:text-ink"
+                href="https://wa.me/233509623357"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Chat with Sylvester · 050 962 3357
+              </a>
+              <a
+                className="text-ink-muted hover:text-ink"
+                href="https://wa.me/233532802277"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Chat with Rose · 053 280 2277
+              </a>
+            </div>
+          </section>
+          <nav aria-label="Footer navigation" className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
+            <Link className="text-ink-muted hover:text-ink" to="/login">Sign in</Link>
+            <Link className="text-ink-muted hover:text-ink" to="/privacy">Privacy Policy</Link>
+            <Link className="text-ink-muted hover:text-ink" to="/terms">Terms of Service</Link>
+            <Link className="text-brand-700 hover:text-brand-900" to="/register">Create a Store</Link>
+          </nav>
         </div>
       </footer>
     </main>

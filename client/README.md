@@ -10,6 +10,8 @@ From the repository root, `pnpm dev` starts the Express API on port 3000 and Vit
 
 `VITE_API_BASE_URL` controls the browser request base and defaults to same-origin `/api`. `VITE_*` values are public and must not contain secrets. Express uses `CORS_ORIGINS`, a comma-separated list of exact allowed origins, for direct cross-origin requests; configure it in the server environment (or the repository-root `.env` used by the server). Local Vite and preview origins are allowed by default. Credentialed CORS reflects only allowlisted origins. The session cookie is `SameSite=Lax`, so a cross-origin deployment must remain same-site; for a different site, use a same-site reverse proxy or separately review the cookie policy. The recommended production arrangement is a same-origin or same-site API proxy.
 
+`VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST` enable browser analytics at build time. Leave `VITE_POSTHOG_KEY` empty to disable the frontend SDK. The integration never enables autocapture, pageviews, page leaves, session recordings, surveys, web experiments, or form input capture. Seller identity uses `creator_<Creator ID>`; customers remain anonymous. Neither PII form fields nor checkout idempotency keys are sent.
+
 Useful commands:
 
 ```sh

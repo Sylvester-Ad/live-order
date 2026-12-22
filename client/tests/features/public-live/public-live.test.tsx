@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppProviders } from "../../../src/app/providers";
 import { createTestRouter } from "../../../src/app/router";
+import { analytics } from "../../../src/lib/analytics";
 
 type TestPublicImage = {
   id: string;
@@ -98,6 +99,7 @@ describe("public customer ordering", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
@@ -145,6 +147,10 @@ describe("public customer ordering", () => {
   });
 
   it("shows snapshotted Mobile Money instructions and copies the number", async () => {
+    const capture = vi.spyOn(analytics, "captureCustomerEvent");
+    vi.spyOn(analytics, "getAnonymousDistinctId").mockReturnValue(
+      "e596a9cb-33bb-4a47-ae37-2b93904c6588",
+    );
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -167,9 +173,19 @@ describe("public customer ordering", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderStorefront();
 
+    expect(await screen.findByText(/We use this information to process and manage your order/)).toBeInTheDocument();
+    expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Privacy Policy" }))
+      .toHaveAttribute("href", "/privacy");
+    expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Terms of Service" }))
+      .toHaveAttribute("href", "/terms");
+    expect(screen.getAllByRole("link", { name: "Privacy Policy" }).every((link) => link.getAttribute("href") === "/privacy"))
+      .toBe(true);
+
     await openProductDetails();
     fireEvent.change(screen.getByLabelText("Choose Size for Cotton shirt"), { target: { value: "M" } });
     fireEvent.click(screen.getByRole("button", { name: "Add to order" }));
+    fireEvent.focus(await screen.findByLabelText("Your name"));
+    fireEvent.focus(screen.getByLabelText("Phone number"));
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Ama Mensah" } });
     fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "0241234567" } });
     fireEvent.change(screen.getByLabelText("Delivery location"), { target: { value: "Madina, Accra" } });
@@ -184,6 +200,33 @@ describe("public customer ordering", () => {
     expect(screen.getByText(
       "Your order has been placed, but payment has not yet been confirmed. Send the payment to the details above. The seller will confirm receipt before your order is marked as paid.",
     )).toBeInTheDocument();
+    expect(capture).toHaveBeenCalledWith("store_viewed", { store_id: "live-1" });
+    expect(capture).toHaveBeenCalledWith("product_viewed", {
+      store_id: "live-1",
+      product_id: "product-1",
+    });
+    expect(capture).toHaveBeenCalledWith("product_added_to_cart", {
+      store_id: "live-1",
+      product_id: "product-1",
+      cart_item_count: 1,
+    });
+    expect(capture).toHaveBeenCalledTimes(5);
+    expect(capture).toHaveBeenCalledWith("checkout_started", {
+      store_id: "live-1",
+      cart_item_count: 1,
+    });
+    expect(capture).toHaveBeenCalledWith("order_viewed", {
+      store_id: "live-1",
+      order_id: "order-1",
+    });
+    const orderRequest = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith("/api/v1/stores/live-1/orders") &&
+        init?.method === "POST",
+    );
+    expect(
+      new Headers(orderRequest?.[1]?.headers).get("X-Analytics-Visitor-Id"),
+    ).toBe("e596a9cb-33bb-4a47-ae37-2b93904c6588");
 
     fireEvent.click(screen.getByRole("button", { name: "Copy number" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Mobile Money number copied.");

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { LoadingState, Notice, RequestFailure } from "../../../components/feedback/feedback";
 import { PageHeader } from "../../../components/layout/page-header";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
 import { buttonClassName } from "../../../components/ui/button-styles";
+import { analytics } from "../../../lib/analytics";
 import { ApiError, TransportError } from "../../../lib/api-client";
 import { formatPesewas } from "../../../lib/format-money";
 import { readProductOptionGroups } from "../../../lib/product-options";
@@ -39,6 +40,15 @@ export function PublicLivePage() {
   const cartPanelRef = useRef<HTMLElement>(null);
   const cartCloseButtonRef = useRef<HTMLButtonElement>(null);
   const cartTriggerRef = useRef<HTMLButtonElement>(null);
+  const viewedStoreId = useRef<string | null>(null);
+  const checkoutStartedStoreId = useRef<string | null>(null);
+  const loadedStoreId = liveQuery.data?.id;
+
+  useEffect(() => {
+    if (!loadedStoreId || viewedStoreId.current === loadedStoreId) return;
+    viewedStoreId.current = loadedStoreId;
+    analytics.captureCustomerEvent("store_viewed", { store_id: loadedStoreId });
+  }, [loadedStoreId]);
 
   useEffect(() => {
     if (!cartOpen) return;
@@ -126,6 +136,13 @@ export function PublicLivePage() {
     }
     const result = addProductToCart(cart, product.id, requestedQuantity, selectedOptions, product.stockQuantity);
     setCart(result.cart);
+    if (result.added > 0) {
+      analytics.captureCustomerEvent("product_added_to_cart", {
+        store_id: live.id,
+        product_id: product.id,
+        cart_item_count: result.cart.reduce((count, line) => count + line.quantity, 0),
+      });
+    }
     setCartFeedback(result.added > 0
       ? `Added ${result.added} ${product.name} ${result.added === 1 ? "item" : "items"} to your order.`
       : result.reason === "line-limit"
@@ -133,6 +150,15 @@ export function PublicLivePage() {
         : `${product.name} is already at its available stock limit.`);
     setAddQuantities((current) => ({ ...current, [product.id]: 1 }));
     if (!uncertainSubmission) placeOrder.reset();
+  }
+
+  function beginCheckout() {
+    if (cart.length === 0 || checkoutStartedStoreId.current === live.id) return;
+    checkoutStartedStoreId.current = live.id;
+    analytics.captureCustomerEvent("checkout_started", {
+      store_id: live.id,
+      cart_item_count: cartQuantity,
+    });
   }
 
   function updateProductOption(productId: string, groupName: string, value: string) {
@@ -271,6 +297,7 @@ export function PublicLivePage() {
                 <PublicProductCard
                   key={product.id}
                   disabled={uncertainSubmission}
+                  storeId={live.id}
                   onAdd={() => addToOrder(product)}
                   onOptionChange={(groupName, value) => updateProductOption(product.id, groupName, value)}
                   onQuantityChange={(quantity) => setAddQuantities((current) => ({ ...current, [product.id]: quantity }))}
@@ -327,9 +354,15 @@ export function PublicLivePage() {
             <p className="mt-4 flex justify-between font-bold text-ink"><span>Estimated total</span><span className="tabular-nums">{formatPesewas(cartTotal)}</span></p>
             <p className="mt-1 text-xs text-ink-muted">The server confirms current prices and the final total.</p>
             <div className="mt-5 grid gap-3">
-              <label className="grid gap-1.5 text-sm font-medium text-ink">Your name<input autoComplete="name" className="min-h-11 rounded-control border border-border px-3" disabled={uncertainSubmission} maxLength={100} minLength={1} onChange={(event) => updateContact("customerName", event.target.value)} required value={contact.customerName} /></label>
-              <label className="grid gap-1.5 text-sm font-medium text-ink">Phone number<input autoComplete="tel" className="min-h-11 rounded-control border border-border px-3" disabled={uncertainSubmission} maxLength={30} minLength={7} onChange={(event) => updateContact("customerPhone", event.target.value)} required type="tel" value={contact.customerPhone} /></label>
-              <label className="grid gap-1.5 text-sm font-medium text-ink">Delivery location<input autoComplete="street-address" className="min-h-11 rounded-control border border-border px-3" disabled={uncertainSubmission} maxLength={300} minLength={1} onChange={(event) => updateContact("deliveryLocation", event.target.value)} required value={contact.deliveryLocation} /></label>
+              <label className="grid gap-1.5 text-sm font-medium text-ink">Your name<input autoComplete="name" className="min-h-11 rounded-control border border-border px-3" disabled={uncertainSubmission} maxLength={100} minLength={1} onChange={(event) => updateContact("customerName", event.target.value)} onFocus={beginCheckout} required value={contact.customerName} /></label>
+              <label className="grid gap-1.5 text-sm font-medium text-ink">Phone number<input autoComplete="tel" className="min-h-11 rounded-control border border-border px-3" disabled={uncertainSubmission} maxLength={30} minLength={7} onChange={(event) => updateContact("customerPhone", event.target.value)} onFocus={beginCheckout} required type="tel" value={contact.customerPhone} /></label>
+              <label className="grid gap-1.5 text-sm font-medium text-ink">Delivery location<input autoComplete="street-address" className="min-h-11 rounded-control border border-border px-3" disabled={uncertainSubmission} maxLength={300} minLength={1} onChange={(event) => updateContact("deliveryLocation", event.target.value)} onFocus={beginCheckout} required value={contact.deliveryLocation} /></label>
+              <p className="text-xs leading-5 text-ink-muted">
+                We use this information to process and manage your order and share it with this Store&apos;s seller as needed.{" "}
+                <Link className="font-semibold text-brand-700 hover:text-brand-900" to="/privacy">
+                  Privacy Policy
+                </Link>
+              </p>
               {formError && <p className="text-sm text-danger-700" role="alert">{formError}</p>}
               {placeOrder.isError && <Notice title={orderError} />}
               {invalidStockLine && !placeOrder.isError && <Notice title="Review your order quantities to match current availability." />}
@@ -361,6 +394,15 @@ export function PublicLivePage() {
 
 function OrderConfirmation({ live, order, onContinueShopping, refreshingAvailability }: { live: PublicStorefront; order: CreatedCustomerOrder; onContinueShopping(): void; refreshingAvailability: boolean }) {
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  const viewedOrder = useRef(false);
+  useEffect(() => {
+    if (viewedOrder.current) return;
+    viewedOrder.current = true;
+    analytics.captureCustomerEvent("order_viewed", {
+      store_id: live.id,
+      order_id: order.id,
+    });
+  }, [live.id, order.id]);
   const paymentProvider = order.mobileMoneyProvider
     ? {
         MTN_MOBILE_MONEY: "MTN Mobile Money",

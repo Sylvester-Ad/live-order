@@ -13,6 +13,7 @@ import {
   productWithImages,
 } from "./product-images.service.js";
 import { createPaginationMetadata, type PaginationInput } from "../../shared/utils/pagination.js";
+import { serverAnalytics } from "../analytics/posthog.js";
 
 export async function createProduct(
   creatorId: string,
@@ -86,7 +87,12 @@ export async function createProduct(
       });
     });
 
-    return productWithImages(product);
+    const result = productWithImages(product);
+    serverAnalytics.captureSellerEvent("product_created", creatorId, {
+      store_id: storeId,
+      product_id: result.id,
+    });
+    return result;
   } catch (error) {
     try {
       const committedProduct = await findIdempotentProduct(
@@ -215,14 +221,28 @@ export async function updateProduct(
       storeId,
       store: { creatorId },
     },
-    select: { id: true },
+    select: {
+      id: true,
+      name: true,
+      price: true,
+      stockQuantity: true,
+      options: true,
+    },
   });
 
   if (!product) {
     throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   }
 
-  return prisma.product.update({
+  const changed =
+    (input.name !== undefined && input.name !== product.name) ||
+    (input.price !== undefined && input.price !== product.price) ||
+    (input.stockQuantity !== undefined &&
+      input.stockQuantity !== product.stockQuantity) ||
+    (input.options !== undefined &&
+      stableJson(input.options) !== stableJson(product.options));
+
+  const updated = await prisma.product.update({
     where: { id: product.id },
     data: {
       ...(input.name !== undefined && { name: input.name }),
@@ -236,7 +256,14 @@ export async function updateProduct(
       }),
     },
     include: activeProductImagesInclude,
-  }).then(productWithImages);
+  });
+  if (changed) {
+    serverAnalytics.captureSellerEvent("product_updated", creatorId, {
+      store_id: storeId,
+      product_id: product.id,
+    });
+  }
+  return productWithImages(updated);
 }
 
 function isForeignKeyConstraintError(error: unknown): boolean {

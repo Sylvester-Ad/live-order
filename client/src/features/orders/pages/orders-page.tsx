@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { EmptyState, LoadingState, Notice, RequestFailure } from "../../../components/feedback/feedback";
@@ -7,7 +7,9 @@ import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
 import { buttonClassName } from "../../../components/ui/button-styles";
+import { analytics } from "../../../lib/analytics";
 import { formatPesewas } from "../../../lib/format-money";
+import { useCurrentCreator } from "../../auth/hooks/use-auth";
 import { useStores } from "../../lives/hooks/use-lives";
 import { useExportOrdersCsv, useMarkOrderPaid, useSellerOrder, useSellerOrders } from "../hooks/use-seller-orders";
 import { OrderDetails } from "../components/order-details";
@@ -31,6 +33,7 @@ export function OrdersPage() {
 
 function OrdersPageForStore({ storeId, orderId }: { storeId: string; orderId?: string }) {
   const stores = useStores({ refetchOnMount: "always" });
+  const creator = useCurrentCreator();
   const pageSize = 20;
   const [page, setPage] = useState(1);
   const orders = useSellerOrders(storeId, page, pageSize, !orderId);
@@ -39,6 +42,16 @@ function OrdersPageForStore({ storeId, orderId }: { storeId: string; orderId?: s
   const exportOrders = useExportOrdersCsv();
   const [paidNotice, setPaidNotice] = useState(false);
   const [exportError, setExportError] = useState(false);
+  const viewedOrderContext = useRef<string | null>(null);
+  const orderViewReady = orderId ? Boolean(orderDetail.data) : Boolean(orders.data);
+
+  useEffect(() => {
+    if (!creator.data?.id || !orderViewReady) return;
+    const viewContext = orderId ? `order:${orderId}` : "list";
+    if (viewedOrderContext.current === viewContext) return;
+    viewedOrderContext.current = viewContext;
+    analytics.captureSellerOrderViewed(creator.data.id, storeId);
+  }, [creator.data?.id, orderId, orderViewReady, storeId]);
 
   if (stores.isPending) return <LoadingState label="Loading Store details…" />;
   if (stores.isError && !stores.data) return <RequestFailure label="We couldn't load the selected Store." onRetry={() => void stores.refetch()} />;

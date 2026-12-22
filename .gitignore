@@ -14,3 +14,4 @@ data/creator-codes.json
 
 __pycache__/
 *.pyc
+.vscode

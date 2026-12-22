@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppProviders } from "../../../src/app/providers";
 import { createTestRouter } from "../../../src/app/router";
+import { analytics } from "../../../src/lib/analytics";
 
 const creator = { id: "creator-1", name: "Ama" };
 const live = { id: "live-1", name: "Friday fashion", slug: "friday-fashion", status: "PUBLISHED", tiktokLiveUrl: null, createdAt: "2026-10-12T10:00:00.000Z", updatedAt: "2026-10-12T10:00:00.000Z" };
@@ -75,10 +76,14 @@ afterEach(() => {
 
 describe("seller order management", () => {
   it("lists reference, customer, total, date, payment status and links to details", async () => {
+    const capture = vi.spyOn(analytics, "captureSellerOrderViewed");
     vi.stubGlobal("fetch", mockFetch());
     renderPath("/stores/live-1/orders");
 
     const row = await screen.findByRole("row", { name: /ORD-A1B2C3/ });
+    await waitFor(() =>
+      expect(capture).toHaveBeenCalledExactlyOnceWith("creator-1", "live-1"),
+    );
     expect(within(row).getByText("Ama Mensah")).toBeInTheDocument();
     expect(within(row).getByText("GH₵ 250.00")).toBeInTheDocument();
     expect(within(row).getByText("Unpaid")).toBeInTheDocument();

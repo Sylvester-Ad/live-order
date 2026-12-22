@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
 
 import { Brand } from "./brand";
 
@@ -17,7 +17,15 @@ export function CustomerLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-border bg-surface px-4 py-5 text-center text-sm text-ink-muted">
-        Orders are managed by the seller. Payment is confirmed directly with them.
+        <p>Orders are managed by the seller. Payment is confirmed directly with them.</p>
+        <nav aria-label="Legal links" className="mt-2 flex justify-center gap-4">
+          <Link className="font-semibold text-brand-700 hover:text-brand-900" to="/privacy">
+            Privacy Policy
+          </Link>
+          <Link className="font-semibold text-brand-700 hover:text-brand-900" to="/terms">
+            Terms of Service
+          </Link>
+        </nav>
       </footer>
     </div>
   );
